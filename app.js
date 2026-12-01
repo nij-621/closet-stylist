@@ -250,6 +250,21 @@ async function loadProfile() {
   const { data, error } = await sb.from("profile").select("profile_text").maybeSingle();
   PROFILE = (!error && data?.profile_text) || "";
 }
+// 코디 추천·"이 조합 봐 줘"용 프로필: 퍼스널 컬러(팔레트·얼굴에 받는 색)는 빼고 옷끼리 어울림만 남김.
+// 퍼스널 컬러는 구매 판정에만 씀 — 구매는 PROFILE 전체 (2026-12-01, 사용자 결정). 룰북 §3을 통째로 갈아 끼우고 흩어진 줄을 지움
+const OUTFIT_COLOR = `## 3. 색 — 옷끼리 어울림
+- 한 벌에 3색 이내
+- 톤온톤(같은 색 명도 차) > 보색. 밝기는 위가 밝고 아래가 어두운 게 기본, 반대는 원피스나 포인트 하의일 때만
+- 무늬는 작은 꽃·잔체크·가는 스트라이프처럼 부드러운 것. 큰 기하 무늬·강한 대비 무늬는 하의에만
+
+`;
+const outfitProfile = (p = PROFILE) => p
+  .replace(/^## 3\. 색[\s\S]*?(?=^## 4\.)/m, OUTFIT_COLOR)
+  .replace(/^.*(Personal color:|컬러 원본은|컬러 \*\*|색 규칙\(§3\)|얼굴이 가라앉음).*\n?/gm, "")
+  .replace("레이어 순서: 얼굴 근처(안쪽)에 BEST 색, 바깥은 자유. ", "")
+  .replace(/ · 립은 .*/, "")   // 요령 사전 줄의 맨 끝 항목
+  .replace("색(얼굴 근처만) 20", "옷끼리 색 어울림 20")
+  .replace(" 옷장 절반이 AVOID 색이어도 조합은 나온다.", "");
 
 const CAT_KO = { top: "상의", bottom: "하의", outer: "아우터", shoes: "신발", dress: "원피스", bag: "가방", acc: "액세서리" };
 const ATTR_FIELDS = [
@@ -1259,11 +1274,8 @@ ACCURACY OF THE REASON AND TIP (check every sentence against the items before yo
 - Credit an effect only to the item that really produces it. Shoulders look squarer because of a jacket's shoulder line or structure. A tie, a V-neck or a long necklace draws a line down the middle of the chest; it does nothing for the shoulders.
 - Write "다리가 길어 보여요" ONLY when this outfit has a concrete cause: a high waistline that stays visible (top tucked or cropped), bottom and shoes close in color, or shoes that continue the leg. Never write it when light or bulky shoes sit under dark trousers.
 - You cannot see her wearing it. Do not state warmth or comfort as fact; say which piece covers the morning temperature and, if the afternoon is much warmer, that it can come off.
-- Tip, in this order of priority:
-  1. If a piece near the face (top, upper part of a dress, scarf, an outer worn closed) is in a color her profile lists to avoid, the tip is how to soften it: gold earrings, a camel or oatmeal scarf, or an ivory layer inside. Prefer adding such a piece from the candidates to the outfit itself.
-  2. If the outer is long enough to cover the hip (length "long", or clearly longer than her best short-outer length), the tip is to wear it open so the waistline shows.
-  3. Otherwise any one styling action.
-  When both 1 and 2 apply, the tip may be two short sentences, one for each. Otherwise keep it to one.`;
+- Her personal color analysis is for shopping only. Never judge or mention whether a color suits her face or skin; judge colors only by how the pieces go together.
+- Tip: if the outer is long enough to cover the hip (length "long", or clearly longer than her best short-outer length), the tip is to wear it open so the waistline shows. Otherwise any one styling action.`;
 
 function candLine(i) {
   const d = (i.design_lines || []).filter((x) => x && x !== "none").join("/");
@@ -1303,9 +1315,9 @@ async function recommend({ pin = null, avoid = [] } = {}) {
   const coreSids = (ids) => ids.map(byId).filter((i) => i && CORE.includes(slotOf(i))).map(sid);
   const taste = (saved || []).filter((r) => !takenKeys.has(comboKey(r.items || [])));
   const wx =weather ? `${dayOff ? "Tomorrow" : "Today"} (${targetDay()}) in ${settings.home.name}: commute 07–09h ${weather.am}°C, daytime high ${weather.hi ?? weather.pm}°C, return 17–19h ${weather.pm}°C, rain up to ${weather.rain}%.` : "Weather forecast unavailable.";
-  const colorRule = colors.length ? `COLOR OF THE DAY — she chose ${colors.map((k) => T.fams.en[k]).join(" and ")}. EVERY outfit (safe, vary and dare) must have ${colors.length > 1 ? "each of these colors" : "this color"} in at least one of outer / top / bottom (or dress) / shoes; outfits without it are discarded. Make it the color the outfit is built around and say so in sentence 1 of the reason. Candidates in ${colors.length > 1 ? "these colors" : "this color"}: ${colors.map((k) => `${T.fams.en[k]}: ${inColor(k).map(sid).join(", ")}`).join("; ")}. If a chosen color is one her profile says to avoid near the face, put it on the bottom, shoes or an outer worn open — not on the top.` : "";
-  const ask = (no) => askStylist("recommend", { cand, pin, avoid: no.map(coreSids), tpo, occ, needOuter: needOuter(), sid, slotOf, colors, famOf }, `${PROFILE}
-${STYLE_RULES}
+  const colorRule = colors.length ? `COLOR OF THE DAY — she chose ${colors.map((k) => T.fams.en[k]).join(" and ")}. EVERY outfit (safe, vary and dare) must have ${colors.length > 1 ? "each of these colors" : "this color"} in at least one of outer / top / bottom (or dress) / shoes; outfits without it are discarded. Make it the color the outfit is built around and say so in sentence 1 of the reason. Candidates in ${colors.length > 1 ? "these colors" : "this color"}: ${colors.map((k) => `${T.fams.en[k]}: ${inColor(k).map(sid).join(", ")}`).join("; ")}.` : "";
+  const ask = (no) => askStylist("recommend", { cand, pin, avoid: no.map(coreSids), tpo, occ, needOuter: needOuter(), sid, slotOf, colors, famOf }, `${outfitProfile()}
+${STYLE_RULES.replace('"얼굴에 잘 받아요", ', "")}
 ${OUTFIT_RULES}
 
 You are the client's personal stylist. Build outfits ONLY from the candidate list (use the id in the first column exactly).
@@ -1314,7 +1326,7 @@ Each outfit = one top, one bottom, one shoes${needOuter() ? ", one outer (mornin
 Items marked top|outer (cardigans, open shirts) can be worn EITHER as the top OR thrown on over another top as the outer. With no coat, such an item over a top IS the outer: do NOT add another outer. Items marked outer|mid (blazers, a tweed jacket) are outers that can also go under a longer coat. Items in slot outer are never the only top.
 ${isCold() ? `It is cold, so THREE LAYERS are allowed: an inner top + a middle layer (a top|outer or outer|mid item) + a coat or padded jacket. Consider it now and then, not every time — one knit under a coat is just as good. She takes the coat off indoors and keeps the middle layer on all day, so the inner top + middle layer are what people see: they must look finished together, and the reason says how it looks once the coat is off. Outfits breaking these are discarded: the inner top is thin (두께 ${MID_INNER_MAX} or less); the coat is at least ${MID_GAP} cm longer than the middle layer (compare the cm). She does not like an inner top showing below a cropped cardigan: avoid it, or make the tip "tuck it in". A top|outer item may also be the only top under a coat. Thin tops (두께 1) only under a middle layer today.` : "NEVER combine a top|outer item with a blazer, jacket or coat today, and no middle layers — such outfits are discarded."}
 Optional: one bag, and accessories — at most one per group: acc_earring, acc_neck (necklace or scarf), acc_wrist (bracelet or ring), acc_socks. One eye-catching piece per outfit; match metal colors.${isCold() ? `
-It is cold: ALWAYS include one acc_muffler and one acc_gloves that suit the outer. The muffler is worn outdoors over the coat and comes off indoors, so it does NOT replace the acc_neck piece — a necklace and a muffler can go together. Near the face, the muffler follows the same color rules as a top; the tip may say how to wrap it.` : ""}
+It is cold: ALWAYS include one acc_muffler and one acc_gloves that suit the outer. The muffler is worn outdoors over the coat and comes off indoors, so it does NOT replace the acc_neck piece — a necklace and a muffler can go together. The tip may say how to wrap it.` : ""}
 Legs: with trousers and closed shoes ALWAYS include one acc_socks item that suits the trousers and shoes${weather && weather.am >= 17 ? " — except ankle-length trousers with loafers or sneakers, where she wears no-show socks: leave socks out" : ""}. With a skirt or dress, ${weather && weather.am < HOSE_AM ? "NEVER include acc_socks this morning (too cold for bare legs above socks — she wears tights; do not mention socks in why or tip)" : "include acc_socks ONLY when visible socks suit the shoes (sneakers, loafers, ankle boots); otherwise leave socks out"} — the app adds stockings, no-show socks or bare legs by temperature. Never socks with sandals or mules.
 ${hotDay() ? `Warm afternoon (high ${weather.hi ?? weather.pm}°C): the top stays on all day, so it must be light (두께 ${HOT_TOP_MAX} or less) — knits and other thick tops are discarded. ${needOuter() ? "The outer covers the cool morning and comes off later: choose one that is easy to take off and carry." : ""}` : ""}
 ${chillyDay() && warmOuterExists() ? `Cold all day (high only ${dayHi()}°C): the outer stays on, so it must be warm (두께 ${WARM_OUTER_MIN} or more: a coat, padded jacket or thick cardigan) — blazers and light jackets as the outer are discarded.` : ""}
@@ -1336,7 +1348,7 @@ Return JSON only:
  {"kind":"dare", ...}
 ]}
 safe = her proven formula. vary = the safe outfit with EXACTLY ONE of outer/middle layer/top/bottom/shoes changed (adding or removing a middle layer counts as one). dare = at least TWO of those changed, a pairing she has not worn; if nothing passes the rules, use null for dare.
-score = structure 60 (length, proportion, shoulder, hip balance, collar) + color near the face 20 + occasion and weather 20. Similar outfits must score within ±3. top = estimated upper-body share of visual weight in % (50 is the target).
+score = structure 60 (length, proportion, shoulder, hip balance, collar) + how the colors go together 20 + occasion and weather 20. Similar outfits must score within ±3. top = estimated upper-body share of visual weight in % (50 is the target).
 
 Candidates (id | slot | name | type | color(tone) | pattern | length | ... | how she wears it):
 ${cand.map(candLine).join("\n")}`);
@@ -1762,14 +1774,14 @@ async function openJudge() {
     const its = main.items.map(byId).filter(Boolean);
     const worn = wornTopsBottoms();
     const alt = candidates().filter((i) => CORE.includes(slotOf(i)) && !main.items.includes(i.id) && !worn.has(i.id));
-    const r = await askStylist("verdict", { items: its, alt, sid, slotOf }, `${PROFILE}
+    const r = await askStylist("verdict", { items: its, alt, sid, slotOf }, `${outfitProfile()}
 ${OUTFIT_RULES}
 Occasion: ${tpo === "special" ? OCC_EN[occ] : TPO_EN[tpo]}. ${weather ? `Commute ${weather.am}°C, daytime high ${weather.hi ?? weather.pm}°C, return ${weather.pm}°C, rain ${weather.rain}%.` : ""}
 Legs: ${legsLine(main)}.
 ${itemIn(main, "mid") ? `Layers: ${nameOfEn(itemIn(main, "top"))} under ${nameOfEn(itemIn(main, "mid"))} under ${nameOfEn(itemIn(main, "outer"))}. Indoors the outer comes off and the middle layer stays on, so judge the inner top + middle layer as the look people see all day.` : ""}
 ${main.tip?.en || main.tip?.ko ? `How she will wear it (the tip given with this outfit): "${main.tip.en || main.tip.ko}". Judge the outfit worn this way; what this tip already fixes (for example a long outer worn open so the waistline shows) is not the issue.` : ""}
-She put this outfit together and asks for an HONEST verdict, not encouragement. Judge it as her stylist would: body proportion, color near the face, the occasion and the weather.
-- verdict: "good" = wear it as is; "ok" = wearable, but one thing holds it back; "weak" = one piece clearly works against her body, her face colors, the occasion or the weather.
+She put this outfit together and asks for an HONEST verdict, not encouragement. Judge it as her stylist would: body proportion, how the colors go together, the occasion and the weather.
+- verdict: "good" = wear it as is; "ok" = wearable, but one thing holds it back; "weak" = one piece clearly works against her body, the occasion or the weather.
 - Weather is not a small flaw: if any piece is clearly wrong for today's temperature or rain (for example bare legs under a short skirt on a morning below 15°C, or a thick knit on a hot afternoon), the verdict is "weak", never "ok".
 - good_ko: ONE thing that works, naming the item. issue_ko: the ONE thing that holds it back most, naming the item and the concrete reason. For "good", issue_ko may be a small refinement or "".
 - swap: for "ok" and "weak", pick ONE replacement for the piece named in issue_ko from the alternatives below (same slot; an item marked top|outer may replace the outer). why_ko = what it fixes, in one sentence. For "good", swap may be null. If no alternative fixes it, swap is null.
@@ -2041,7 +2053,7 @@ async function openBanList() {
   }));
 }
 
-if (MOCK) window.__app = { fixAccessories, validOutfit, candidates, slotOf, swapTo, pairKey, openBanList, recommend, get items() { return items; }, get rec() { return rec; }, set weather(w) { weather = w; }, set tpo(v) { tpo = v; }, set occ(v) { occ = v; } };
+if (MOCK) window.__app = { outfitProfile, fixAccessories, validOutfit, candidates, slotOf, swapTo, pairKey, openBanList, recommend, get items() { return items; }, get rec() { return rec; }, set weather(w) { weather = w; }, set tpo(v) { tpo = v; }, set occ(v) { occ = v; } };
 
 // ─────────────────────────────────────────── 구매 (v5: 상품 사진 + 상세 페이지 캡처 → 치수 칸 → 판정 + 옷장 판정)
 // 숫자 칸이 최종 근거. 캡처에서 읽은 값은 카멜색으로 채우고, 사용자가 고치면 보통 색으로 돌아간다.
@@ -2221,7 +2233,7 @@ function openSettings() {
     <button class="btn ghost" id="st-bans">${t("bans").open}</button>
     ${items.some((i) => isScarf(i) || i.acc_type === "muffler") ? `<button class="btn ghost" id="st-muf">${t("muf").open}</button>` : ""}
     <div class="modal-row"><button class="btn txt" id="st-export">${S.exp}</button><button class="btn txt" id="st-logout">${S.logout}</button></div>
-    <p class="muted small" style="margin-top:10px">${esc(me?.email || "")} · v3.5</p>`);
+    <p class="muted small" style="margin-top:10px">${esc(me?.email || "")} · v3.6</p>`);
   const sel = $("st-model"), msg = $("st-model-msg");
   let loadedFor = null;
   const loadModels = async () => {
